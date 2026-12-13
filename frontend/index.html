@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GlassBox Clinical ML — Diabetes Risk &amp; Black-Box X-Ray</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="mode-blackbox">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-cube" aria-hidden="true">
+        <span class="cube-core"></span>
+      </div>
+      <div>
+        <h1>GlassBox <span class="accent">Clinical ML</span></h1>
+        <p class="subtitle">Type-2 Diabetes Risk Prediction &bull; Pima Indians Kaggle Dataset &bull; Live Internals</p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <button id="window-mode-btn" class="btn btn-ghost hidden" type="button" title="Toggle floating inspector window">
+        Pop-out Window
+      </button>
+      <label class="xray-toggle" for="blackbox-toggle">
+        <input type="checkbox" id="blackbox-toggle" />
+        <span class="toggle-track">
+          <span class="toggle-thumb"></span>
+        </span>
+        <span class="toggle-label">
+          <span class="label-off">Black Box</span>
+          <span class="label-on">See Inside Black Box</span>
+        </span>
+      </label>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-header">
+          <h2>1. Clinical Dataset</h2>
+          <span id="kaggle-badge" class="badge">Kaggle UCI</span>
+        </div>
+        <div id="dataset-title" class="dataset-title">Clinical Diabetes Risk (Pima Indians)</div>
+        <p id="dataset-desc" class="muted-text"></p>
+        <div id="dataset-stats" class="mini-stats"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>2. Model &amp; Hyperparameters</h2>
+        </div>
+        <div class="segmented" id="model-segmented">
+          <button type="button" data-model="neural_net" class="seg-btn active">Neural Net</button>
+          <button type="button" data-model="decision_tree" class="seg-btn">Decision Tree</button>
+          <button type="button" data-model="logistic_regression" class="seg-btn">Logistic Reg</button>
+        </div>
+
+        <div id="hyperparams-box" class="hyperparams-box"></div>
+        <button id="retrain-btn" class="btn btn-primary full-width" type="button">
+          Train Model on Kaggle Split
+        </button>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>3. Patient Biomarkers (What-If)</h2>
+        </div>
+        <div id="presets-row" class="presets-row"></div>
+        <div id="feature-controls" class="feature-controls"></div>
+      </section>
+    </aside>
+
+    <!-- Main Content Stage -->
+    <section class="stage">
+      <!-- Prediction Hero -->
+      <section class="panel prediction-hero">
+        <div class="pred-left">
+          <div class="pred-eyebrow" id="pred-eyebrow">CLINICAL RISK ASSESSMENT (&tau; = 0.50)</div>
+          <div class="pred-title-row">
+            <h2 id="pred-label">&mdash;</h2>
+            <span id="pred-badge" class="pill">&mdash;</span>
+          </div>
+          <p id="pred-sub" class="muted-text">Adjust patient biomarkers on the left to probe the model in real time.</p>
+        </div>
+
+        <div class="pred-meter-wrap">
+          <div class="prob-gauge">
+            <div class="prob-bar-bg">
+              <div id="prob-bar-fill" class="prob-bar-fill" style="width: 50%"></div>
+              <div id="prob-threshold-mark" class="prob-threshold-mark" style="left: 50%" title="Decision threshold"></div>
+            </div>
+            <div class="prob-labels">
+              <span id="neg-class-name">Diabetes Negative</span>
+              <strong id="prob-percent">50.0%</strong>
+              <span id="pos-class-name">Diabetes Positive</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pred-metrics-quick">
+          <div class="kpi">
+            <span>Test Acc</span>
+            <strong id="kpi-acc">&mdash;</strong>
+          </div>
+          <div class="kpi">
+            <span>Sensitivity</span>
+            <strong id="kpi-sens">&mdash;</strong>
+          </div>
+          <div class="kpi">
+            <span>ROC-AUC</span>
+            <strong id="kpi-auc">&mdash;</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- Black Box Opaque Cover -->
+      <section id="blackbox-veil" class="panel blackbox-veil">
+        <div class="veil-cube">
+          <div class="cube-3d">?</div>
+        </div>
+        <h3>Opaque Black Box Mode</h3>
+        <p>
+          Right now you only see patient vitals going in and a diabetes risk score coming out.
+          Toggle <strong>See Inside Black Box</strong> to reveal the engineered clinical biomarkers (HOMA-IR &amp; Metabolic Load),
+          neuron-level forward &amp; backprop math, decision tree splits, actionable counterfactual prescriptions, nearest historical patient twins,
+          threshold sensitivity calibration, 2D risk contours, and exact Shapley attributions.
+        </p>
+        <button id="open-blackbox-cta" class="btn btn-xray" type="button">
+          See Inside the Black Box
+        </button>
+
+        <div class="raw-preview-wrap">
+          <h4>Kaggle Pima Indians Diabetes Dataset &mdash; Sample Patient Rows (80/20 Stratified Split)</h4>
+          <div id="raw-sample-table" class="table-scroll"></div>
+        </div>
+      </section>
+
+      <!-- Glass Box Inspector Window -->
+      <section id="glassbox-window" class="glassbox-window hidden">
+        <div class="glassbox-window-bar">
+          <div class="window-dots">
+            <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
+            <span class="window-title">CLINICAL BLACK-BOX X-RAY INSPECTOR</span>
+          </div>
+          <div class="window-tabs" id="xray-tabs">
+            <button type="button" class="tab-btn active" data-tab="architecture">Architecture &amp; Math</button>
+            <button type="button" class="tab-btn" data-tab="recourse">Clinical Recourse &amp; Twins</button>
+            <button type="button" class="tab-btn" data-tab="boundary">2D Boundary &amp; Calibration</button>
+            <button type="button" class="tab-btn" data-tab="explain">Shapley &amp; Importance</button>
+            <button type="button" class="tab-btn" data-tab="pipeline">Preprocessing &amp; Biomarkers</button>
+          </div>
+        </div>
+
+        <!-- Epoch Scrubber -->
+        <div id="epoch-bar" class="epoch-bar hidden">
+          <div class="epoch-bar-info">
+            <span class="badge badge-xray">Training Replay</span>
+            <strong>Epoch <span id="epoch-val">0</span></strong>
+            <span class="muted-mono" id="epoch-metrics">loss: &mdash; | acc: &mdash;</span>
+          </div>
+          <div class="epoch-slider-wrap">
+            <button id="epoch-play-btn" class="btn btn-small" type="button">Play</button>
+            <input id="epoch-slider" type="range" min="0" max="10" value="10" />
+          </div>
+        </div>
+
+        <!-- Tab 1: Architecture & Math -->
+        <div class="tab-panel active" id="tab-architecture">
+          <div id="internals-container" class="internals-container"></div>
+        </div>
+
+        <!-- Tab 2: Clinical Recourse, Twins & Model Arena -->
+        <div class="tab-panel" id="tab-recourse">
+          <div class="two-col-grid">
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <div>
+                  <h3>Actionable Counterfactual Prescription</h3>
+                  <p class="muted-text">Minimal changes to <strong>modifiable</strong> clinical levers (Glucose, BMI, BP, Insulin) holding Age &amp; Genetics fixed.</p>
+                </div>
+                <button id="apply-cf-btn" class="btn btn-small btn-primary hidden" type="button">Apply Target</button>
+              </div>
+              <div id="counterfactual-box"></div>
+            </div>
+
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <div>
+                  <h3>Nearest Historical Kaggle Patients (Clinical Twins)</h3>
+                  <p class="muted-text">3 closest real patients in standardized biomarker space and their actual ground-truth diagnoses.</p>
+                </div>
+              </div>
+              <div id="twins-box" class="twins-grid"></div>
+            </div>
+          </div>
+
+          <div class="subpanel" style="margin-top: 16px;">
+            <div class="subpanel-head">
+              <div>
+                <h3>Side-by-Side Model Comparison Arena (Test Split, &tau; = 0.50)</h3>
+                <p class="muted-text">Benchmarking all three Glass-Box algorithms on the exact same 80/20 stratified Kaggle split.</p>
+              </div>
+            </div>
+            <div id="comparison-table" class="table-scroll"></div>
+          </div>
+        </div>
+
+        <!-- Tab 3: 2D Boundary & Threshold Calibration -->
+        <div class="tab-panel" id="tab-boundary">
+          <div class="threshold-bar">
+            <div class="threshold-left">
+              <span class="badge badge-xray">Clinical Threshold &tau;</span>
+              <strong id="threshold-display">0.50</strong>
+              <span class="muted-text" id="threshold-summary">Balanced Mode</span>
+            </div>
+            <div class="threshold-controls">
+              <button type="button" class="preset-chip" data-th="0.30">Screening (&tau;=0.30)</button>
+              <button type="button" class="preset-chip active" data-th="0.50">Balanced (&tau;=0.50)</button>
+              <button type="button" class="preset-chip" data-th="0.70">Confirmation (&tau;=0.70)</button>
+              <input id="threshold-slider" type="range" min="0.15" max="0.85" step="0.05" value="0.50" />
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <div>
+                  <h3>2D Conditional Decision Boundary</h3>
+                  <p class="muted-text">Includes engineered biomarkers. Click anywhere on the plot to move the patient probe.</p>
+                </div>
+                <div class="axis-pickers">
+                  <label>X: <select id="axis-x-select"></select></label>
+                  <label>Y: <select id="axis-y-select"></select></label>
+                </div>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="boundary-canvas" width="520" height="390"></canvas>
+              </div>
+              <div class="legend-row">
+                <span><i class="swatch neg"></i> Low Risk</span>
+                <span><i class="swatch pos"></i> Diabetes Risk</span>
+                <span><i class="swatch cross"></i> Misclassified Test Point</span>
+                <span><i class="swatch probe"></i> Current Patient</span>
+              </div>
+            </div>
+
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <div>
+                  <h3 id="curve-title">Training Loss &amp; Accuracy</h3>
+                  <p class="muted-text" id="curve-subtitle">Optimization trajectory across epochs</p>
+                </div>
+              </div>
+              <div id="training-curve-svg" class="svg-box"></div>
+              <div class="eval-grid">
+                <div>
+                  <h4>Confusion Matrix (@ &tau;)</h4>
+                  <div id="confusion-matrix" class="cm-box"></div>
+                </div>
+                <div>
+                  <h4>ROC Curve &amp; Operating Point</h4>
+                  <div id="roc-svg" class="svg-box-sm"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Exact Shapley Waterfall & Global Importance -->
+        <div class="tab-panel" id="tab-explain">
+          <div class="two-col-grid">
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <div>
+                  <h3>Exact Shapley Attribution (10 Features)</h3>
+                  <p class="muted-text">Exact coalition Shapley values across all 2<sup>10</sup> = 1,024 feature subsets.</p>
+                </div>
+              </div>
+              <div id="shapley-summary" class="shap-summary"></div>
+              <div id="shapley-waterfall" class="waterfall-box"></div>
+            </div>
+
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <div>
+                  <h3>Global Permutation Importance</h3>
+                  <p class="muted-text">Test accuracy drop when each biomarker is randomly shuffled.</p>
+                </div>
+              </div>
+              <div id="global-importance-box" class="importance-box"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 5: Preprocessing & Engineered Biomarkers -->
+        <div class="tab-panel" id="tab-pipeline">
+          <div class="subpanel">
+            <div class="subpanel-head">
+              <div>
+                <h3>Pipeline X-Ray: Imputation &rarr; Clinical Engineering &rarr; Z-Score Scaling</h3>
+                <p class="muted-text">Physiological 0s are cleaned via training medians, clinical biomarkers (HOMA-IR, Glycemic-BMI Load) are computed, and all 10 features are standardized.</p>
+              </div>
+            </div>
+            <div id="preprocessing-table" class="table-scroll"></div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
